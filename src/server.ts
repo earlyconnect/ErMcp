@@ -11,20 +11,27 @@ const ALLOWED_HOSTS = (process.env.MCP_ALLOWED_HOSTS ?? '').split(',').map(s => 
 
 const rpcError = (res: Response, status: number, code: number, message: string) => { res.status(status).json({ jsonrpc: '2.0', error: { code, message }, id: null }); };
 
+const UNKNOWN_RESULT = {
+    read: '',
+    write: '\n[It is not known whether the change was saved. Read the current data before you try again.]',
+    sms: '\n[It is not known whether the SMS was sent. Look for it with get_chat, and do not send it again without asking the user, even if it is not there.]'
+};
+
 // one server object per request: the token of the request is in the closure, so a token can never be used by another request
 function createServer(token: string): McpServer {
-    const server = new McpServer({ name: 'earlyrepair', version: '0.4.0' }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: 'earlyrepair', version: '0.5.0' }, { instructions: INSTRUCTIONS });
     for (const t of TOOLS) {
+        const read = t.effect === 'read';
         server.registerTool(t.name, {
             title: t.title,
             description: t.description,
             inputSchema: t.shape,
-            // sends: the hints tell the AI client to ask the user before the call
-            annotations: { readOnlyHint: !t.sends, destructiveHint: !!t.sends, idempotentHint: !t.sends, openWorldHint: !!t.sends }
+            // the hints tell the AI client to ask the user before a call that is not a read
+            annotations: { readOnlyHint: read, destructiveHint: !read, idempotentHint: read, openWorldHint: !read }
         }, async (args: Record<string, unknown>) => {
-            const r = await callErApi(t.path, args, token);
-            // a timeout or a server error does not say whether the text was sent: a repeated call could send it twice
-            const note = t.sends && r.status >= 500 ? '\n[It is not known whether the SMS was sent. Look for it with get_chat, and do not send it again without asking the user, even if it is not there.]' : '';
+            const r = await callErApi(t.path, t.arrayBody ? args[t.arrayBody] : args, token);
+            // a timeout or a server error does not say whether the call was done: a repeated call could do it twice
+            const note = r.status >= 500 ? UNKNOWN_RESULT[t.effect] : '';
             return { content: [{ type: 'text' as const, text: r.text + note }], isError: r.status < 200 || r.status >= 300 };
         });
     }
@@ -45,7 +52,7 @@ app.use((req, res, next) => {
 // the probe of the App Service: no authentication, no ErApi call
 app.get('/healthz', (_req, res) => { res.json({ status: 'OK' }); });
 
-app.post('/mcp', express.json(), async (req: Request, res: Response) => {
+app.post('/mcp', express.json({ limit: '1mb' }), async (req: Request, res: Response) => {
     const token = (req.headers.authorization ?? '').match(/^Bearer\s+(\S+)$/i)?.[1];
     if (!token) {
         res.set('WWW-Authenticate', 'Bearer');
