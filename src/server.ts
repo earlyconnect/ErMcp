@@ -19,7 +19,7 @@ const UNKNOWN_RESULT = {
 
 // one server object per request: the token of the request is in the closure, so a token can never be used by another request
 function createServer(token: string): McpServer {
-    const server = new McpServer({ name: 'earlyrepair', version: '0.6.0' }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: 'earlyrepair', version: '0.7.0' }, { instructions: INSTRUCTIONS });
     for (const t of TOOLS) {
         const read = t.effect === 'read';
         server.registerTool(t.name, {

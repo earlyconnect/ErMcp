@@ -21,9 +21,10 @@ through the AI endpoints of ErApi (`/api/ai/*`, see `../ErApi/src/routes/ai`).
 
 (*) `get_ss_ticket` is marked as a change: it acknowledges a new ticket (ST010) at Samsung.
 
-- The inputs follow the Joi schemas of ErApi: when a field or an endpoint is added there, add it in `tools.ts` too.
+- The inputs follow the Joi schemas of ErApi: when a field or an endpoint is added there, add it in `tools.ts` too. `npm test` finds the differences.
+  Some fields of ErApi are left out on purpose, because they are old names or always have the same value: see `notExposed` in `test/tools.test.mjs`.
 - `effect` of a tool (`read`, `write`, `sms`) sets the hints for the AI client and the warning after a timeout or a 5xx (the change may have been saved).
-- Visits, parts, comments and Samsung tickets are sent to the manufacturer system too. `SyncErrMsg` in a result: saved here, but refused there.
+- Changes of the current visit (not for LG and ER), and the parts and changes of Samsung tickets, are sent to the manufacturer system too. `SyncErrMsg` in a result: refused there.
 - A request is at most 1 MB: a new file of `set_attachment_add` can have about 700 KB. `FileUrls` takes only files that are already in the EarlyRepair storage of the company.
 
 ### Instructions
@@ -48,8 +49,12 @@ Do not put a token in a setting: every caller sends its own.
 ```
 npm install
 npm run dev          # builds and starts with .env_dev
+npm test             # builds and runs the scenarios of all tools
 npm run inspect      # MCP Inspector: connect to http://localhost:3100/mcp (Streamable HTTP) and add the header Authorization: Bearer <token>
 ```
+
+`npm test` calls every tool through this server and the real routes, controllers, services and models of ErApi. It needs the source of ErApi with its `node_modules`
+in `../earlyrepair-api-ts` (or in `ER_API_SRC`). The database, the manufacturer systems, the storage and the SMS are stubs: nothing is changed or sent, and the SQL is not executed.
 
 ## Azure App Service (Linux, Node 22)
 

@@ -1,6 +1,6 @@
 {
   "name": "earlyrepair_mcp",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "MCP server (Streamable HTTP) of EarlyRepair: exposes the AI endpoints of ErApi (/api/ai/*) as MCP tools for the AI tools of the ASCs",
   "author": "EarlyConnect Software",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "build": "tsc",
     "start": "node ./dist/server.js",
     "dev": "npm run build && node --env-file=.env_dev ./dist/server.js",
+    "test": "npm run build && node --test --test-reporter=spec test/tools.test.mjs",
     "inspect": "npx @modelcontextprotocol/inspector"
   },
   "dependencies": {
