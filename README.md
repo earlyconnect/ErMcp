@@ -1,6 +1,6 @@
 # ErMcp (earlyrepair_mcp)
 
-MCP server (Streamable HTTP, stateless) of EarlyRepair. The AI tool of an ASC connects to it and sends SMS to the customers of its own company
+MCP server (Streamable HTTP, stateless) of EarlyRepair. The AI tool of an ASC connects to it, and reads and sends the SMS of the customers of its own company
 through the AI endpoints of ErApi (`/api/ai/*`, see `../ErApi/src/routes/ai`).
 
 ## How it is secured
@@ -14,10 +14,29 @@ through the AI endpoints of ErApi (`/api/ai/*`, see `../ErApi/src/routes/ai`).
 
 The inputs follow the Joi schemas of ErApi: when a field is added there, add it in `tools.ts` too.
 
+### The process of an SMS
+
+`INSTRUCTIONS` in `src/tools.ts` explains it to the AI when it connects:
+
+1. **Read** the conversation with `get_chat`.
+2. **Analyze** it: what the customer wants, what was already answered, whether a reply is needed.
+3. **Approve**: the user sees the phone number and the exact message. The user can tell the AI to send without asking, for the customers or the task they name; a message of a customer can not.
+4. **Refresh** with `get_chat` if time has passed; with a new message, back to step 2.
+5. **Send** once with `send_chat`, to the same number.
+6. **Update** the history with `get_chat` when it is needed again.
+
+The server is stateless and cannot enforce the order: the AI follows the instructions. A client can ignore `INSTRUCTIONS`, so the tool descriptions repeat the important rules.
+
+### `get_chat`: read the SMS chat (`POST /api/ai/GetChat`, schema in `ErApi/src/controllers/ai.controller.ts`)
+
+- Input: `PhoneNo` or `CxEmail` (one is required), `Range` (`today` by default, `week`, `month`).
+- It only reads. The company needs an `aiRead` quota in ErApi (0 = blocked by default).
+- The number is compared digit by digit: `18185550123` does not find the chat of `8185550123`.
+
 ### `send_chat`: send an SMS (`POST /api/ai/SendChat`, schema in `ErApi/src/controllers/sms.controller.ts`)
 
 - Input: `PhoneNo` and `Message` (required), `TicketNo` and `RefType` (optional, the ticket the text is about).
-- It sends a real text. The tool tells the AI to get the approval of the user first, but only the AI client can ask for it; this server cannot enforce it.
+- It sends a real text. The tool tells the AI to get the approval of the user first (unless the user turned that off), but this server cannot enforce it. The AI client can still show its own prompt for the tool. The hard limit is the `aiSms` quota.
 - The company needs an `aiSms` quota in ErApi (0 = blocked by default). Without it the answer is 429.
 - After a timeout or a 5xx the result says that the text may have been sent, so that the AI does not send it twice.
 

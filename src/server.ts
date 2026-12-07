@@ -13,7 +13,7 @@ const rpcError = (res: Response, status: number, code: number, message: string) 
 
 // one server object per request: the token of the request is in the closure, so a token can never be used by another request
 function createServer(token: string): McpServer {
-    const server = new McpServer({ name: 'earlyrepair', version: '0.2.0' }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: 'earlyrepair', version: '0.3.0' }, { instructions: INSTRUCTIONS });
     for (const t of TOOLS) {
         server.registerTool(t.name, {
             title: t.title,
@@ -24,7 +24,7 @@ function createServer(token: string): McpServer {
         }, async (args: Record<string, unknown>) => {
             const r = await callErApi(t.path, args, token);
             // a timeout or a server error does not say whether the text was sent: a repeated call could send it twice
-            const note = t.sends && r.status >= 500 ? '\n[It is not known whether the SMS was sent. Do not send it again: ask the user to check the chat in EarlyRepair.]' : '';
+            const note = t.sends && r.status >= 500 ? '\n[It is not known whether the SMS was sent. Look for it with get_chat, and do not send it again without asking the user, even if it is not there.]' : '';
             return { content: [{ type: 'text' as const, text: r.text + note }], isError: r.status < 200 || r.status >= 300 };
         });
     }
