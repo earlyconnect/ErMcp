@@ -2,7 +2,7 @@ import express, { Request, Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { callErApi } from './erApi.js';
-import { INSTRUCTIONS, TOOLS } from './tools.js';
+import { INSTRUCTIONS, REPLY_PROMPT, TOOLS } from './tools.js';
 
 // EarlyRepair MCP server (Streamable HTTP, stateless). The AI tool of an ASC calls POST /mcp with its ErApi token, which is passed on to ErApi (see README.md).
 
@@ -13,7 +13,7 @@ const rpcError = (res: Response, status: number, code: number, message: string) 
 
 // one server object per request: the token of the request is in the closure, so a token can never be used by another request
 function createServer(token: string): McpServer {
-    const server = new McpServer({ name: 'earlyrepair', version: '0.3.0' }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: 'earlyrepair', version: '0.4.0' }, { instructions: INSTRUCTIONS });
     for (const t of TOOLS) {
         server.registerTool(t.name, {
             title: t.title,
@@ -28,6 +28,8 @@ function createServer(token: string): McpServer {
             return { content: [{ type: 'text' as const, text: r.text + note }], isError: r.status < 200 || r.status >= 300 };
         });
     }
+    server.registerPrompt(REPLY_PROMPT.name, { title: REPLY_PROMPT.title, description: REPLY_PROMPT.description, argsSchema: REPLY_PROMPT.shape },
+        ({ PhoneNo, Goal }) => ({ messages: [{ role: 'user', content: { type: 'text', text: REPLY_PROMPT.text(PhoneNo, Goal) } }] }));
     return server;
 }
 

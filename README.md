@@ -27,6 +27,13 @@ The inputs follow the Joi schemas of ErApi: when a field is added there, add it 
 
 The server is stateless and cannot enforce the order: the AI follows the instructions. A client can ignore `INSTRUCTIONS`, so the tool descriptions repeat the important rules.
 
+### The prompt `reply_to_customer`
+
+The user starts the process above for one customer, in an AI client that supports MCP prompts (in Claude Code: `/mcp__earlyrepair__reply_to_customer 8185550123`).
+
+- Input: `PhoneNo` (required), `Goal` (optional: what the reply should say; empty = answer the last messages of the customer).
+- It only gives the AI the request and `INSTRUCTIONS`; it does not call ErApi. The AI then uses `get_chat` and `send_chat`, and still asks for the approval.
+
 ### `get_chat`: read the SMS chat (`POST /api/ai/GetChat`, schema in `ErApi/src/controllers/ai.controller.ts`)
 
 - Input: `PhoneNo` or `CxEmail` (one is required), `Range` (`today` by default, `week`, `month`).

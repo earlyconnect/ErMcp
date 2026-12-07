@@ -1,6 +1,6 @@
 {
   "name": "earlyrepair_mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "MCP server (Streamable HTTP) of EarlyRepair: exposes the AI endpoints of ErApi (/api/ai/*) as MCP tools for the AI tools of the ASCs",
   "author": "EarlyConnect Software",
   "license": "MIT",
