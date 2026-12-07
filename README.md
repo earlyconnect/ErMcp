@@ -24,40 +24,14 @@ through the AI endpoints of ErApi (`/api/ai/*`, see `../ErApi/src/routes/ai`).
 - The inputs follow the Joi schemas of ErApi: when a field or an endpoint is added there, add it in `tools.ts` too.
 - `effect` of a tool (`read`, `write`, `sms`) sets the hints for the AI client and the warning after a timeout or a 5xx (the change may have been saved).
 - Visits, parts, comments and Samsung tickets are sent to the manufacturer system too. `SyncErrMsg` in a result: saved here, but refused there.
-- A request is at most 1 MB: a bigger attachment goes as a url (`FileUrls`).
+- A request is at most 1 MB: a new file of `set_attachment_add` can have about 700 KB. `FileUrls` takes only files that are already in the EarlyRepair storage of the company.
 
-### The process of an SMS
+### Instructions
 
-`SMS_PROCESS` in `src/tools.ts` (a part of `INSTRUCTIONS`) explains it to the AI when it connects:
+`INSTRUCTIONS` in `src/tools.ts` is for general instructions, for example how to use the tools together. It is sent to the AI when it connects. It is empty now.
+A client can ignore it, so the important rules of a tool belong in its description.
 
-1. **Read** the conversation with `get_chat`.
-2. **Analyze** it: what the customer wants, what was already answered, whether a reply is needed.
-3. **Approve**: the user sees the phone number and the exact message. The user can tell the AI to send without asking, for the customers or the task they name; a message of a customer can not.
-4. **Refresh** with `get_chat` if time has passed; with a new message, back to step 2.
-5. **Send** once with `send_chat`, to the same number.
-6. **Update** the history with `get_chat` when it is needed again.
-
-The server is stateless and cannot enforce the order: the AI follows the instructions. A client can ignore `INSTRUCTIONS`, so the tool descriptions repeat the important rules.
-
-### The prompt `reply_to_customer`
-
-The user starts the process above for one customer, in an AI client that supports MCP prompts (in Claude Code: `/mcp__earlyrepair__reply_to_customer 8185550123`).
-
-- Input: `PhoneNo` (required), `Goal` (optional: what the reply should say; empty = answer the last messages of the customer).
-- It only gives the AI the request and `SMS_PROCESS`; it does not call ErApi. The AI then uses `get_chat` and `send_chat`, and still asks for the approval.
-
-### `get_chat`: read the SMS chat (`POST /api/ai/GetChat`, schema in `ErApi/src/controllers/ai.controller.ts`)
-
-- Input: `PhoneNo` or `CxEmail` (one is required), `Range` (`today` by default, `week`, `month`).
-- It only reads. The company needs an `aiRead` quota in ErApi (0 = blocked by default).
-- The number is compared digit by digit: `18185550123` does not find the chat of `8185550123`.
-
-### `send_chat`: send an SMS (`POST /api/ai/SendChat`, schema in `ErApi/src/controllers/sms.controller.ts`)
-
-- Input: `PhoneNo` and `Message` (required), `TicketNo` and `RefType` (optional, the ticket the text is about).
-- It sends a real text. The tool tells the AI to get the approval of the user first (unless the user turned that off), but this server cannot enforce it. The AI client can still show its own prompt for the tool. The hard limit is the `aiSms` quota.
-- The company needs an `aiSms` quota in ErApi (0 = blocked by default). Without it the answer is 429.
-- After a timeout or a 5xx the result says that the text may have been sent, so that the AI does not send it twice.
+ErApi compares a phone number digit by digit: `18185550123` does not find the chat of `8185550123`.
 
 ## Settings (App Service settings, or a git-ignored `.env_dev`)
 
