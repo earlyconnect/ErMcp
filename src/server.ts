@@ -1,28 +1,31 @@
-import express, { Request, Response, NextFunction } from 'express';
+import express, { Request, Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { callErApi, erApiConfigured } from './erApi.js';
-import { TOOLS } from './tools.js';
+import { callErApi } from './erApi.js';
+import { INSTRUCTIONS, TOOLS } from './tools.js';
 
-// EarlyRepair MCP server (Streamable HTTP, stateless). The AI tool of an ASC connects to POST /mcp with the header "Authorization: Bearer <ErApi token>"
-// (the same token as for /api/ai: POST /api/auth/token/create of ErApi). The token is passed on to ErApi for every tool call: this server has no database, no secret and no user of its own,
-// so a caller sees exactly what its own token sees in ErApi (its company, its rate limits).
+// EarlyRepair MCP server (Streamable HTTP, stateless). The AI tool of an ASC calls POST /mcp with its ErApi token, which is passed on to ErApi (see README.md).
 
 const PORT = Number(process.env.PORT ?? 3100);
-const ALLOWED_HOSTS = (process.env.MCP_ALLOWED_HOSTS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(s => s !== '');
+const ALLOWED_HOSTS = (process.env.MCP_ALLOWED_HOSTS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
-// one server object per request (stateless): the token of the request is in the closure, so a token can never be used by another request
+const rpcError = (res: Response, status: number, code: number, message: string) => { res.status(status).json({ jsonrpc: '2.0', error: { code, message }, id: null }); };
+
+// one server object per request: the token of the request is in the closure, so a token can never be used by another request
 function createServer(token: string): McpServer {
-    const server = new McpServer({ name: 'earlyrepair', version: '0.1.0' });
+    const server = new McpServer({ name: 'earlyrepair', version: '0.2.0' }, { instructions: INSTRUCTIONS });
     for (const t of TOOLS) {
         server.registerTool(t.name, {
             title: t.title,
             description: t.description,
             inputSchema: t.shape,
-            annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+            // sends: the hints tell the AI client to ask the user before the call
+            annotations: { readOnlyHint: !t.sends, destructiveHint: !!t.sends, idempotentHint: !t.sends, openWorldHint: !!t.sends }
         }, async (args: Record<string, unknown>) => {
             const r = await callErApi(t.path, args, token);
-            return { content: [{ type: 'text' as const, text: r.text }], isError: !r.ok };
+            // a timeout or a server error does not say whether the text was sent: a repeated call could send it twice
+            const note = t.sends && r.status >= 500 ? '\n[It is not known whether the SMS was sent. Do not send it again: ask the user to check the chat in EarlyRepair.]' : '';
+            return { content: [{ type: 'text' as const, text: r.text + note }], isError: r.status < 200 || r.status >= 300 };
         });
     }
     return server;
@@ -32,37 +35,34 @@ const app = express();
 app.disable('x-powered-by');
 
 // wrong host (DNS rebinding): only the configured host names (empty = any, local development only)
-app.use((req: Request, res: Response, next: NextFunction) => {
+app.use((req, res, next) => {
     if (ALLOWED_HOSTS.length > 0 && !ALLOWED_HOSTS.includes((req.headers.host ?? '').split(':')[0].toLowerCase())) { res.status(403).json({ message: 'host not allowed' }); return; }
     next();
 });
 
-// no authentication, no ErApi call: only for the probe of the App Service
-app.get('/healthz', (_req, res) => { res.json({ status: 'OK', erApiConfigured: erApiConfigured() }); });
+// the probe of the App Service: no authentication, no ErApi call
+app.get('/healthz', (_req, res) => { res.json({ status: 'OK' }); });
 
-app.use(express.json({ limit: '1mb' }));
-
-app.post('/mcp', async (req: Request, res: Response) => {
-    const token = (req.headers.authorization ?? '').match(/^Bearer\s+(\S+)$/i)?.[1] ?? '';
+app.post('/mcp', express.json(), async (req: Request, res: Response) => {
+    const token = (req.headers.authorization ?? '').match(/^Bearer\s+(\S+)$/i)?.[1];
     if (!token) {
-        res.status(401).set('WWW-Authenticate', 'Bearer').json({ jsonrpc: '2.0', error: { code: -32001, message: 'not authorized: send the ErApi token as "Authorization: Bearer <token>"' }, id: null });
+        res.set('WWW-Authenticate', 'Bearer');
+        rpcError(res, 401, -32001, 'not authorized: send the ErApi token as "Authorization: Bearer <token>"');
         return;
     }
     const server = createServer(token);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined }); // stateless
-    res.on('close', () => { void transport.close(); void server.close(); });
+    res.on('close', () => { void server.close(); }); // closes the transport too
     try {
         await server.connect(transport);
         await transport.handleRequest(req, res, req.body);
     } catch (err) {
         console.error('mcp request failed', (err as Error)?.message);
-        if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'internal server error' }, id: null });
+        if (!res.headersSent) rpcError(res, 500, -32603, 'internal server error');
     }
 });
 
-// stateless: no SSE stream and no session to close
-const notAllowed = (_req: Request, res: Response) => { res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', error: { code: -32000, message: 'method not allowed' }, id: null }); };
-app.get('/mcp', notAllowed);
-app.delete('/mcp', notAllowed);
+// stateless: no SSE stream and no session to close (MCP clients expect a 405 here, not a 404)
+app.all('/mcp', (_req, res) => { res.set('Allow', 'POST'); rpcError(res, 405, -32000, 'method not allowed'); });
 
 app.listen(PORT, () => { console.log(`earlyrepair mcp listening on ${PORT}`); });
