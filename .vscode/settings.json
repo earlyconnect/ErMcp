@@ -1,0 +1,11 @@
+{
+    "appService.defaultWebAppToDeploy": "None",
+    "appService.zipIgnorePattern": [
+        ".vscode{,/**}",
+        ".git{,/**}",
+        "node_modules{,/**}",
+        "dist{,/**}",
+        "test{,/**}",
+        ".env*"
+    ]
+}

@@ -59,7 +59,8 @@ in `../earlyrepair-api-ts` (or in `ER_API_SRC`). The database, the manufacturer 
 ## Azure App Service (Linux, Node 22)
 
 1. Create the App Service (separate from `er-api`), HTTPS only, minimum TLS 1.2, and add the settings above.
-2. Build before the deploy (`npm ci && npm run build`). Startup command: `npm start`.
+2. Add the setting `SCM_DO_BUILD_DURING_DEPLOYMENT` = `true`: Azure installs the packages and builds. Do not set `NODE_ENV=production` (the build needs the devDependencies). Startup command: `npm start`.
+   Deploy with the Azure App Service extension of VS Code (`Deploy to Web App...`). `.vscode/settings.json` keeps `.env*`, `dist`, `node_modules` and `test` out of the upload.
 3. Health check path: `/healthz`.
 
 ## Connect a client
