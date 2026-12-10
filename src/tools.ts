@@ -236,7 +236,7 @@ export const TOOLS: ToolDef[] = [
         name: 'set_repair_log_update',
         title: 'Update a visit of a ticket',
         description: 'Change a visit (repair log): schedule, technician, status or notes. ' + PATCH + 'A new date does not change RepairStatus. ' + VISIT_RULES
-            + 'A change of the current visit is sent to the manufacturer system (not for LG and ER). SyncErrMsg or Warning = the visit is saved, but not (fully) accepted there: tell the user. ' + APPROVE,
+            + 'A change of the current visit is sent to the manufacturer system first (not for LG and ER): when it is refused there, nothing is saved (400 with the reason): tell the user. ' + APPROVE,
         path: '/api/ai/SetRepairLogUpdate',
         effect: 'write',
         shape: {

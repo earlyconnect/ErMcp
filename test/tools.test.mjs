@@ -431,16 +431,13 @@ describe('set_repair_log_update', () => {
         await ok('set_repair_log_update', { ...id, ScheduleDate: day(4) });
         assert.deepEqual(world.external, []);
     });
-    test('SyncErrMsg and Warning: the visit is saved', async () => {
+    test('refused by the manufacturer system: 400, and the visit is not saved', async () => {
         changed('NSA', newDate);
         world.answer['NSA.SetTicketSchedule'] = 'date not allowed';
-        let d = await ok('set_repair_log_update', { ...id, ScheduleDate: day(4) });
-        assert.deepEqual([d.Saved, d.SyncErrMsg], [true, 'date not allowed']);
-        assert.ok(fns().includes('commit'));
+        await refused('set_repair_log_update', { ...id, ScheduleDate: day(4) }, 400, /sync to NSA \(NSA\) failed, so the changes were not saved: date not allowed/);
         changed('LG', { RepairStatusChangedYn: 'Y', IsOldRepairStatusInitialYn: 'Y', NewOverallStatus: 'O' });
-        d = await ok('set_repair_log_update', { ...id, RepairStatus: 'READY' });
-        assert.equal(d.Saved, true);
-        assert.match(d.Warning, /not accepted at LG/);
+        const d = await ok('set_repair_log_update', { ...id, RepairStatus: 'READY' });
+        assert.deepEqual(Object.keys(d).sort(), ['RefType', 'RepairLogId', 'Saved', 'TicketNo']); // no SyncErrMsg or Warning any more
     });
     test('ActionId: a work record with the note of this call', async () => {
         world.db.getTicketAction_Exists = () => [{ ActionId: 4 }];

@@ -24,7 +24,7 @@ through the AI endpoints of ErApi (`/api/ai/*`, see `../ErApi/src/routes/ai`).
 - The inputs follow the Joi schemas of ErApi: when a field or an endpoint is added there, add it in `tools.ts` too. `npm test` finds the differences.
   Some fields of ErApi are left out on purpose, because they are old names or always have the same value: see `notExposed` in `test/tools.test.mjs`.
 - `effect` of a tool (`read`, `write`, `sms`) sets the hints for the AI client and the warning after a timeout or a 5xx (the change may have been saved).
-- Changes of the current visit (not for LG and ER), and the parts and changes of Samsung tickets, are sent to the manufacturer system too. `SyncErrMsg` in a result: refused there.
+- Changes of the current visit (not for LG and ER) are sent to the manufacturer system first: refused there = 400 and nothing is saved. Parts of Samsung tickets are sent to Samsung too: `SyncErrMsg` in a result = refused there.
 - A request is at most 1 MB: a new file of `set_attachment_add` can have about 700 KB. `FileUrls` takes only files that are already in the EarlyRepair storage of the company.
 
 ### Instructions
