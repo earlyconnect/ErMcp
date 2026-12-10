@@ -797,7 +797,14 @@ describe('set_ss_ticket', () => {
         world.answer['N2.UpdateSO'] = { code: '9', message: 'date not allowed' };
         const r = await call('set_ss_ticket', { ...id, ScheduleDate: day(5), EngineerNo: 'E6', NoteInternal: 'x' });
         assert.equal(world.last.status, 400);
-        assert.match(r.text, /date not allowed/);
+        assert.match(r.text, /sync to Samsung \(SS\) failed, so the changes were not saved: date not allowed/);
+        assert.deepEqual(fns().filter(f => f.startsWith('set')), ['setBackgroundJob']);
+    });
+    test('Samsung can not be called: 400, and nothing is saved here (only a sync is requested)', async () => {
+        world.answer['N2.UpdateSO'] = new Error('ECONNRESET');
+        const r = await call('set_ss_ticket', { ...id, ScheduleDate: day(5) });
+        assert.equal(world.last.status, 400);
+        assert.match(r.text, /sync to Samsung \(SS\) failed, so the changes were not saved: Samsung could not be called/);
         assert.deepEqual(fns().filter(f => f.startsWith('set')), ['setBackgroundJob']);
     });
     test('Samsung accepts, but the visit is not saved: the AI gets that message', async () => {
