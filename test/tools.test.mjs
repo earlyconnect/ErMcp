@@ -532,13 +532,14 @@ describe('set_ticket_part_add', () => {
         await refused('set_ticket_part_add', { TicketPart: [{ ...part, TicketNo: 'NO' }] }, 404, /No Ticket Found/);
         await ok('set_ticket_part_add', { TicketPart: [{ ...part, RepairLogId: 55, PdId: 3 }] });
     });
-    test('Samsung: sent too; when it refuses, the parts stay saved', async () => {
+    test('Samsung: sent first; when it refuses, 400 and nothing is saved', async () => {
         const ss = { TicketPart: [{ ...part, RefType: 'SS' }] };
-        assert.equal((await ok('set_ticket_part_add', ss)).SyncErrMsg, undefined);
+        const d = await ok('set_ticket_part_add', ss);
+        assert.deepEqual(Object.keys(d).sort(), ['RefType', 'TicketNo', 'TicketPart']); // no SyncErrMsg any more
         assert.equal(sent('N2.UpdateSO')[0][0].partList[0].partNo, 'DA97-123');
+        assert.ok(fns().indexOf('setBackgroundJob') > fns().lastIndexOf('setTicketPartAdd'), 'the sync job is asked for after the parts are saved');
         world.answer['N2.UpdateSO'] = { code: '9', message: 'invalid part' };
-        assert.equal((await ok('set_ticket_part_add', ss)).SyncErrMsg, 'invalid part');
-        assert.ok(fns().includes('setTicketPartAdd') && fns().includes('commit'));
+        await refused('set_ticket_part_add', ss, 400, /sync to Samsung \(SS\) failed, so the changes were not saved: invalid part/);
     });
     test('the limits of the fields', async () => {
         for (const bad of [{ PartNo: 'x'.repeat(41) }, { PartDesc: 'x'.repeat(81) }, { Qty: 0 }, { Note: 'x'.repeat(513) }, { MfgCode: 'x'.repeat(11) }, { PdId: 'abc' }])
@@ -573,12 +574,24 @@ describe('set_ticket_part_delete', () => {
         world.db.getTicketInfo4PartDelete = () => [{ OverallStatus: 'C' }];
         await no([row(1)], 400, /completed\/claimed/);
     });
-    test('Samsung first: a part that it refuses stays; all refused = 400', async () => {
+    test('Samsung first: a refusal is a 400 and nothing is deleted here', async () => {
         world.answer['N2.DeleteSOPart'] = { code: '9', message: 'in use' };
-        await refused('set_ticket_part_delete', { TicketPart: [row(1, 'SS')] }, 400, /in use/);
+        await refused('set_ticket_part_delete', { TicketPart: [row(1, 'SS'), row(2, 'SS')] }, 400, /sync to Samsung \(SS\) failed, so the changes were not saved: in use/);
+    });
+    test('Samsung deletes the first part and refuses the second: only the first is deleted here, 400', async () => {
+        world.db.getTicketPart4Delete = () => [{ TicketPartId: 1, PartStatus: 'NP', SeqNo: 10, PartNo: 'P1' }, { TicketPartId: 6, PartStatus: 'NP', SeqNo: 11, PartNo: 'P6' },
+            { TicketPartId: 2, PartStatus: 'NP', SeqNo: null, PartNo: 'P2' }];
+        let n = 0;
+        Object.defineProperty(world.answer, 'N2.DeleteSOPart', { enumerable: true, get: () => (++n === 1 ? { code: '0' } : { code: '9', message: 'in use' }) });
+        const r = await call('set_ticket_part_delete', { TicketPart: [row(1, 'SS'), row(6, 'SS'), row(2, 'SS')] });
+        assert.equal(world.last.status, 400);
+        assert.match(r.text, /Only TicketPartId 1 \(already deleted at Samsung\) were deleted here/);
+        assert.deepEqual(world.calls.filter(c => c.fn === 'setTicketPartDelete').map(c => String(c.p.TicketPartId)), ['1']);
+        assert.ok(fns().includes('commit'));
+    });
+    test('Samsung accepts: every part is deleted, no SyncErrMsg', async () => {
         const d = await ok('set_ticket_part_delete', { TicketPart: [row(1, 'SS'), row(2, 'SS')] });
-        assert.deepEqual(d.TicketPart.map(p => p.Deleted), [false, true]);
-        assert.equal(d.SyncErrMsg, 'in use');
+        assert.deepEqual(d, { RefType: 'SS', TicketNo: 'A1', TicketPart: [{ TicketPartId: 1, Deleted: true }, { TicketPartId: 2, Deleted: true }] });
     });
 });
 

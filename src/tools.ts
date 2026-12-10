@@ -277,7 +277,7 @@ export const TOOLS: ToolDef[] = [
         name: 'set_ticket_part_add',
         title: 'Add parts to a ticket',
         description: 'Add parts to one ticket (all rows the same ticket), as not ordered (NP). Call get_ticket_part first: a part that is already there is added again. '
-            + 'For a Samsung ticket they are sent to Samsung too. SyncErrMsg = saved here, but refused by Samsung: do not add them again. ' + APPROVE,
+            + 'For a Samsung ticket they are sent to Samsung first: when Samsung refuses them, nothing is saved (400 with the reason): tell the user. ' + APPROVE,
         path: '/api/ai/SetTicketPartAdd',
         effect: 'write',
         arrayBody: 'TicketPart',
@@ -298,7 +298,7 @@ export const TOOLS: ToolDef[] = [
         name: 'set_ticket_part_delete',
         title: 'Delete parts of a ticket',
         description: 'Delete parts from one ticket (all rows the same ticket). Only parts that are not ordered (NP), not on a completed or claimed ticket, and not a part that is at NSA; one wrong part = nothing is deleted. '
-            + 'For a Samsung ticket they are deleted at Samsung first. Deleted = false: refused by Samsung, see SyncErrMsg. ' + APPROVE,
+            + 'For a Samsung ticket they are deleted at Samsung first: when Samsung refuses, the call is a 400 and only the parts Samsung already deleted are deleted here (the message names them): tell the user. ' + APPROVE,
         path: '/api/ai/SetTicketPartDelete',
         effect: 'write',
         arrayBody: 'TicketPart',
