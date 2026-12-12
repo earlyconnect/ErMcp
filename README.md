@@ -64,6 +64,14 @@ in `../earlyrepair-api-ts` (or in `ER_API_SRC`). The database, the manufacturer 
    Deploy with the Azure App Service extension of VS Code (`Deploy to Web App...`). `.vscode/settings.json` keeps `.env*`, `dist`, `node_modules` and `test` out of the upload.
 3. Health check path: `/healthz`.
 
+## OAuth (claude.ai connector), 2026-12-11
+
+- This server is the protected resource: `/.well-known/oauth-protected-resource` (and `.../mcp`) names ErApi (`https://api.earlyrepair.com`) as the authorization server,
+  and a request without a valid token gets `401` with `WWW-Authenticate: Bearer resource_metadata=...` (`error="invalid_token"` when ErApi refuses the token, so the client refreshes it).
+- Every request is checked with ErApi `POST /api/auth/token/check` first (a valid answer is kept one minute, by the SHA-256 of the token).
+- ErApi does the login (`/oauth/authorize`: login name, password and MFA passcode of ErWeb, users of the client's company only) and the tokens (`/oauth/token`: code + PKCE S256, refresh tokens of 30 days, rotated). See ErApi `src/services/oauth.service.ts` and `sql/CM_OAuthGrant.sql`.
+- claude.ai: Settings > Connectors > Add custom connector, URL `https://mcp.earlyrepair.com/mcp`, Advanced settings: OAuth Client ID / Client Secret = the ErApi client id / secret of the company (CM_Company.ApiClientId).
+
 ## Connect a client
 
 The ASC gets a token from ErApi (`POST /api/auth/token/create`) and configures its AI tool with the URL `https://<app>/mcp` and the header `Authorization: Bearer <token>`.

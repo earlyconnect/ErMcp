@@ -135,6 +135,8 @@ export async function startErApi() {
     const router = (await import(pathToFileURL(path.join(root, 'src/routes/ai/ai.route.ts')).href)).default;
     const app = express();
     app.use(express.json({ limit: '70mb' }));
+    // the token check of ErMcp (ErApi /api/auth/token/check): the token 'expired' is refused, any other is valid. Before the recorder: it is not a call of a tool
+    app.post('/api/auth/token/check', (req, res) => { world.tokenChecks = (world.tokenChecks ?? 0) + 1; if (req.headers.authorization === 'Bearer expired') res.status(401).json({ message: 'auth token expired' }); else res.json({ status: 'OK' }); });
     app.use((req, res, next) => { res.on('finish', () => { world.last = { path: req.originalUrl, status: res.statusCode, tier: res.getHeader('x-tier') }; }); next(); });
     app.use('/api/ai', router);
     const http = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });

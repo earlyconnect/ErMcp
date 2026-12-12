@@ -841,3 +841,36 @@ describe('set_ss_ticket', () => {
         await refused('set_ss_ticket', id, 400, /nothing to change/);
     });
 });
+
+// OAuth (2026-12-11): the claude.ai connector finds the login through the metadata and the 401, and refreshes on invalid_token
+describe('oauth', () => {
+    const base = `http://127.0.0.1:${PORT}`;
+    const initialize = token => fetch(`${base}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } })
+    });
+    test('the protected resource metadata names ErApi as the authorization server', async () => {
+        for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
+            const m = await (await fetch(base + p)).json();
+            assert.equal(m.resource, 'https://mcp.earlyrepair.com/mcp');
+            assert.deepEqual(m.authorization_servers, [new URL(erApi.url).origin]);
+        }
+    });
+    test('no token: 401 with the place of the metadata', async () => {
+        const r = await initialize();
+        assert.equal(r.status, 401);
+        assert.equal(r.headers.get('www-authenticate'), 'Bearer resource_metadata="https://mcp.earlyrepair.com/.well-known/oauth-protected-resource/mcp"');
+    });
+    test('a token that ErApi refuses: 401 invalid_token (the client refreshes it), and no tool is listed', async () => {
+        const r = await initialize('expired');
+        assert.equal(r.status, 401);
+        assert.match(r.headers.get('www-authenticate'), /error="invalid_token"/);
+    });
+    test('a valid token is checked once, then kept for a minute', async () => {
+        world.tokenChecks = 0;
+        assert.equal((await initialize('valid-1')).status, 200);
+        assert.equal((await initialize('valid-1')).status, 200);
+        assert.equal(world.tokenChecks, 1);
+    });
+});
